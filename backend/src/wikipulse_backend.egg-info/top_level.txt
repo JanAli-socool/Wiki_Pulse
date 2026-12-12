@@ -1,0 +1,8 @@
+__init__
+adapters
+api
+config
+domain
+main
+ports
+services
