@@ -1,0 +1,217 @@
+{
+  "backlog": [
+    {
+      "id": "T001",
+      "title": "Project scaffolding: FastAPI + Vite React/TS + shared config",
+      "description": "Initialize backend (FastAPI, uvicorn, pydantic, pytest) and frontend (Vite, React 18, TS, TailwindCSS). Add docker-compose.yml for local dev. Create shared .env.example with OPENAI_API_KEY, STREAM_URL, WS_PORT.",
+      "execution_type": "sequential",
+      "dependencies": [],
+      "tdd_targets": ["backend/tests/test_config.py", "frontend/tests/setup.test.tsx"]
+    },
+    {
+      "id": "T002",
+      "title": "Domain models: EditEvent, Wiki, User, EditType, VandalismVerdict, PulseSummary",
+      "description": "Define core domain entities and value objects in backend/domain/. Use Pydantic models with validation. Include factory for parsing raw SSE JSON to EditEvent.",
+      "execution_type": "sequential",
+      "dependencies": ["T001"],
+      "tdd_targets": ["backend/tests/domain/test_edit_event.py", "backend/tests/domain/test_vandalism_verdict.py"]
+    },
+    {
+      "id": "T003",
+      "title": "Port interfaces: StreamPort, StatsPort, VandalismPort, LLMPort",
+      "description": "Define Protocol classes in backend/ports/ for all driven/driving ports. This establishes the hexagonal boundaries before any adapters.",
+      "execution_type": "sequential",
+      "dependencies": ["T002"],
+      "tdd_targets": ["backend/tests/ports/test_port_contracts.py"]
+    },
+    {
+      "id": "T004",
+      "title": "Stream Adapter: SSE client with reconnection + parsing",
+      "description": "Implement StreamPort using requests/httpx with SSE parsing. Handle reconnection with exponential backoff. Parse raw events to EditEvent via domain factory. Emit to EditService.",
+      "execution_type": "sequential",
+      "dependencies": ["T003"],
+      "tdd_targets": ["backend/tests/adapters/test_stream_adapter.py"]
+    },
+    {
+      "id": "T005",
+      "title": "Stats Engine: In-memory rolling windows (1m edits/min, 5m top pages)",
+      "description": "Implement StatsPort with thread-safe in-memory stores. Use collections.deque for time-bucketed counts. Provide subscribe() for real-time push. Pure domain logic, no framework deps.",
+      "execution_type": "sequential",
+      "dependencies": ["T003"],
+      "tdd_targets": ["backend/tests/domain/test_stats_engine.py"]
+    },
+    {
+      "id": "T006",
+      "title": "Vandalism Heuristics: Rule-based detection (blanking, profanity, repetition, bot patterns)",
+      "description": "Implement pure functions in backend/domain/vandalism_heuristics.py. Rules: content deletion >80%, profanity list, repeated chars (>10), single-char edits, known bot usernames. Return HeuristicResult with confidence.",
+      "execution_type": "parallel",
+      "dependencies": ["T002"],
+      "tdd_targets": ["backend/tests/domain/test_vandalism_heuristics.py"]
+    },
+    {
+      "id": "T007",
+      "title": "LLM Adapter: OpenAI client with prompt templates + retry/timeout",
+      "description": "Implement LLMPort using openai python SDK. Two prompts: (1) vandalism_flag: few-shot with edit context + heuristic result, (2) pulse_summary: top pages + edit samples → 2-3 sentence summary. Configurable model (gpt-4o-mini), timeout 10s, max 2 retries.",
+      "execution_type": "parallel",
+      "dependencies": ["T003"],
+      "tdd_targets": ["backend/tests/adapters/test_llm_adapter.py"]
+    },
+    {
+      "id": "T008",
+      "title": "Vandalism Service: Hybrid detector (heuristics → LLM fallback)",
+      "description": "Implement VandalismPort. Run heuristics first; if confidence >= 0.8 return verdict. If 0.3-0.8, call LLM. If <0.3, return clean. Cache LLM results per revision_id for 5min.",
+      "execution_type": "sequential",
+      "dependencies": ["T006", "T007"],
+      "tdd_targets": ["backend/tests/services/test_vandalism_service.py"]
+    },
+    {
+      "id": "T009",
+      "title": "Edit Service: Ingestion pipeline (validate → enrich → detect → stats → broadcast)",
+      "description": "Core use case orchestrating the edit slice. Receives EditEvent from StreamAdapter, runs vandalism detection, updates StatsEngine, builds EditView DTO, pushes to WebSocket adapter.",
+      "execution_type": "sequential",
+      "dependencies": ["T004", "T005", "T008"],
+      "tdd_targets": ["backend/tests/services/test_edit_service.py"]
+    },
+    {
+      "id": "T010",
+      "title": "Pulse Service: On-demand trending summary via LLM",
+      "description": "Implement use case for PulseSummary. Queries StatsEngine for top 10 pages + recent edit samples, builds PulseContext, calls LLMPort.summarize(). Cache result for 30s. Expose via REST endpoint.",
+      "execution_type": "parallel",
+      "dependencies": ["T005", "T007"],
+      "tdd_targets": ["backend/tests/services/test_pulse_service.py"]
+    },
+    {
+      "id": "T011",
+      "title": "WebSocket Adapter: FastAPI WS endpoint + connection manager + broadcast",
+      "description": "Implement driving port for WebSocket. /ws endpoint accepts connections, maintains set of clients. Broadcasts EditView + StatsSnapshot on each edit. Handles disconnect cleanup. Ping/pong for keepalive.",
+      "execution_type": "sequential",
+      "dependencies": ["T009"],
+      "tdd_targets": ["backend/tests/adapters/test_ws_adapter.py"]
+    },
+    {
+      "id": "T012",
+      "title": "REST Endpoints: /health, /stats/edits-per-minute, /stats/top-pages, /ai/pulse",
+      "description": "FastAPI routes for dashboard polling fallback and pulse trigger. /stats/* query StatsEngine. /ai/pulse calls PulseService. Response models match frontend types.",
+      "execution_type": "parallel",
+      "dependencies": ["T005", "T010"],
+      "tdd_targets": ["backend/tests/api/test_rest_endpoints.py"]
+    },
+    {
+      "id": "T013",
+      "title": "Frontend: Project setup + TypeScript types + API client",
+      "description": "Vite + React + TS + Tailwind. Define types matching backend DTOs (EditView, StatsSnapshot, PulseSummary, VandalismVerdict). Create api.ts with WS connection + REST fallback + auto-reconnect.",
+      "execution_type": "sequential",
+      "dependencies": ["T001"],
+      "tdd_targets": ["frontend/tests/api.test.ts", "frontend/tests/types.test.ts"]
+    },
+    {
+      "id": "T014",
+      "title": "Frontend: Live Feed component (filter by wiki, vandalism badge, virtualized list)",
+      "description": "React component consuming WS stream. State: edits[], filterWiki. Render: virtualized list (react-window) showing title, wiki, user, bot badge, comment, 🚩 vandalism flag with tooltip reason. Filter input debounced.",
+      "execution_type": "parallel",
+      "dependencies": ["T011", "T013"],
+      "tdd_targets": ["frontend/tests/LiveFeed.test.tsx"]
+    },
+    {
+      "id": "T015",
+      "title": "Frontend: Edits/Minute chart (Recharts, last 10 min, auto-refresh)",
+      "description": "Line/bar chart using Recharts. Subscribes to WS StatsSnapshot or polls /stats/edits-per-minute. Shows 10 data points (1 per minute). Responsive, tooltip with exact count.",
+      "execution_type": "parallel",
+      "dependencies": ["T012", "T013"],
+      "tdd_targets": ["frontend/tests/EditsPerMinuteChart.test.tsx"]
+    },
+    {
+      "id": "T016",
+      "title": "Frontend: Top 10 Pages table (last 5 min, sortable, auto-refresh)",
+      "description": "Table component with columns: Rank, Page Title, Wiki, Edit Count. Data from WS StatsSnapshot or /stats/top-pages. Highlight rows with vandalism flags. Sortable by count.",
+      "execution_type": "parallel",
+      "dependencies": ["T012", "T013"],
+      "tdd_targets": ["frontend/tests/TopPagesTable.test.tsx"]
+    },
+    {
+      "id": "T017",
+      "title": "Frontend: Pulse Summary panel (manual refresh, loading state, error handling)",
+      "description": "Card component with 'Refresh Pulse' button. Calls /ai/pulse. Shows loading spinner, result text, timestamp. Error toast on failure. Auto-refresh option (30s) with toggle.",
+      "execution_type": "parallel",
+      "dependencies": ["T012", "T013"],
+      "tdd_targets": ["frontend/tests/PulseSummary.test.tsx"]
+    },
+    {
+      "id": "T018",
+      "title": "Frontend: Dashboard layout + routing + global state (Zustand)",
+      "description": "Assemble all components into responsive grid layout. Header with title + connection status. Zustand store for edits, stats, pulse, filter. Persist filter to localStorage.",
+      "execution_type": "sequential",
+      "dependencies": ["T014", "T015", "T016", "T017"],
+      "tdd_targets": ["frontend/tests/Dashboard.test.tsx"]
+    },
+    {
+      "id": "T019",
+      "title": "Integration test: Full pipeline (stream → WS → frontend types)",
+      "description": "Playwright test: start backend, connect frontend, verify edits appear in feed, charts update, filter works. Use sample_events.jsonl as mock stream source.",
+      "execution_type": "sequential",
+      "dependencies": ["T011", "T018"],
+      "tdd_targets": ["e2e/tests/full_pipeline.test.ts"]
+    },
+    {
+      "id": "T020",
+      "title": "Docker Compose: Backend + Frontend + (optional) Redis for stats",
+      "description": "docker-compose.yml with backend (uvicorn --reload), frontend (vite dev server), shared network. Healthchecks. .env for OPENAI_API_KEY. Production variant with nginx + gunicorn.",
+      "execution_type": "parallel",
+      "dependencies": ["T001"],
+      "tdd_targets": ["docker-compose.test.yml (smoke test)"]
+    },
+    {
+      "id": "T021",
+      "title": "README.md: Run instructions, architecture decisions, assumptions, future work",
+      "description": "Document: quick start (docker-compose up), env vars, architecture diagram (ASCII), key decisions (hexagonal, vertical slices, hybrid vandalism), assumptions (demo scale, in-memory stats), future work (Redis, Go ingest, k8s, auth).",
+      "execution_type": "sequential",
+      "dependencies": ["T018"],
+      "tdd_targets": []
+    },
+    {
+      "id": "T022",
+      "title": "AI_LOG.md: 3-5 AI usage examples with kept/changed/rejected + one wrong case",
+      "description": "Log AI interactions: prompt → response → what was kept/modified/rejected. Include at least one case where AI was wrong and how you fixed it. Note tasks done without AI.",
+      "execution_type": "sequential",
+      "dependencies": ["T018"],
+      "tdd_targets": []
+    }
+  ],
+  "execution_plan": {
+    "sequential_chain": [
+      "T001", "T002", "T003", "T004", "T005", "T009", "T011", "T013", "T018", "T019", "T021", "T022"
+    ],
+    "parallel_groups": [
+      {
+        "group": "A",
+        "tasks": ["T006", "T007"],
+        "after": "T003"
+      },
+      {
+        "group": "B",
+        "tasks": ["T008"],
+        "after": "T006"
+      },
+      {
+        "group": "C",
+        "tasks": ["T010"],
+        "after": "T005"
+      },
+      {
+        "group": "D",
+        "tasks": ["T012"],
+        "after": "T005"
+      },
+      {
+        "group": "E",
+        "tasks": ["T014", "T015", "T016", "T017"],
+        "after": "T013"
+      },
+      {
+        "group": "F",
+        "tasks": ["T020"],
+        "after": "T001"
+      }
+    ]
+  }
+}

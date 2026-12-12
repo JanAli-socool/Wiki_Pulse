@@ -1,0 +1,42 @@
+Appendix A. Take-home brief (Technical Assessment) 
+ 
+WikiPulse: a live AI dashboard for Wikipedia 
+The client: a media-monitoring company wants a live dashboard that watches Wikipedia edits as 
+they happen, shows what is trending right now, and uses AI to explain trends and spot edits that 
+look like vandalism. 
+The data: Wikimedia publishes every edit in real time at 
+https://stream.wikimedia.org/v2/stream/recentchange (Server-Sent Events, no key needed). 
+We also give you sample_events.jsonl, a recording from the stream, for offline work and tests. 
+Time: please spend about 6 hours in total. You have 7 calendar days to submit. We do not 
+expect everything to be finished; we are more interested in how you approach the work. 
+What to build 
+• A Python back end (FastAPI or Django) that connects to the live stream, processes edits, 
+keeps rolling statistics, and pushes updates to the browser in real time (WebSocket or 
+SSE). 
+• A React + TypeScript dashboard showing: edits per minute, the top 10 most-edited 
+pages in the last 5 minutes, and a live feed of recent edits, with a filter by wiki. 
+• AI features using the LLM API key we provide (or your own provider or a local model): 
+◦ Pulse summary: a short plain-English summary of what is trending right now. 
+◦ Vandalism flag: highlight edits that look like vandalism, with a short reason. 
+• Start from our LiveFeed.tsx and stream_client.py files. 
+• Tests for the parts you think matter most. 
+• A README.md explaining how to run the project, the decisions and assumptions you 
+made, and what you would do with more time. 
+• An AI_LOG.md: how you used AI tools while building. Include 3–5 examples: what you 
+asked, what you kept, what you changed or rejected and why, and at least one time the AI 
+was wrong. Also note anything you chose not to use AI for. 
+Optional extras (pick any or none) 
+• Do the stream ingestion in a small Go service. 
+• Docker or docker-compose setup. 
+• One end-to-end UI test (Selenium with C# preferred, or another tool; tell us why you 
+chose it). 
+• A deployed live demo we can open. 
+Good to know 
+• Questions: email [technical reviewer email] at any time. We reply within one working day. 
+• AI tools: please use them the way you would at work. In the interview we will ask you to 
+explain your code, and you will pair with us using your own AI assistant. 
+• The API key is for this assignment only and has a spending limit. 
+• Submit a link to a GitHub or Bitbucket repository with your commit history. If it is private, 
+please give access to [reviewer account]. 
+In the interview you will demo WikiPulse running live, and we will talk through your decisions. 
+Good luck, and enjoy it! 

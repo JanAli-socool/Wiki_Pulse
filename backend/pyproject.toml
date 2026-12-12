@@ -1,0 +1,45 @@
+[project]
+name = "wikipulse-backend"
+version = "0.1.0"
+description = "WikiPulse backend - live Wikipedia edits dashboard"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.111.0",
+    "uvicorn[standard]==0.30.1",
+    "pydantic==2.7.4",
+    "pydantic-settings==2.3.3",
+    "httpx==0.27.0",
+    "openai==1.30.1",
+    "python-dotenv==1.0.1",
+    "tenacity==8.2.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.2.2",
+    "pytest-asyncio==0.23.3",
+    "pytest-cov==5.0.0",
+    "httpx==0.27.0",
+    "faker==24.10.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+lint.select = ["E", "F", "I", "W", "UP", "B", "C4", "PTH", "T20", "TID", "TRY"]
+lint.ignore = ["TRY003", "PTH118", "PTH123"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+strict_optional = true
