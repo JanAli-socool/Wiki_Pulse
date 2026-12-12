@@ -33,21 +33,31 @@ External Systems → Adapters → Domain Core (Vertical Slices) → Adapters →
 - OpenAI API key (for AI features)
 
 ### Running with Docker Compose
+
+Docker Desktop with Compose v2 is the only prerequisite. Python and Node.js are not required on the host.
+
 ```bash
-# Copy environment template
+# macOS/Linux: copy the environment template
 cp .env.example .env
+
+# Windows PowerShell
+# Copy-Item .env.example .env
 
 # Edit .env and add your OPENAI_API_KEY
 # OPENAI_API_KEY=sk-your-key-here
 
-# Start all services
-docker-compose up --build
+# Build and start both services
+docker compose up --build
 ```
 
-- Backend: http://localhost:8000
+Open http://localhost:3000. The frontend is served by Nginx and proxies `/api` and `/ws` to the backend, so no frontend API URL configuration is needed.
+
 - Frontend: http://localhost:3000
+- Backend: http://localhost:8000
 - Health check: http://localhost:8000/health
 - WebSocket: ws://localhost:8000/ws
+
+The dashboard works without an API key; AI pulse and LLM vandalism checks require one. Stop everything with `docker compose down`.
 
 ### Running Locally (Development)
 
