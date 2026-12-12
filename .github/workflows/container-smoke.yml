@@ -1,0 +1,79 @@
+name: Container smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Docker versions
+        run: |
+          docker version
+          docker compose version
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start stack
+        run: docker compose up -d
+
+      - name: Wait for stack health
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:3000/ >/dev/null 2>&1; then
+              echo "Stack is healthy"
+              exit 0
+            fi
+            echo "Waiting for services (attempt ${attempt}/60)..."
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Verify frontend and proxied REST API
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:3000/api/health
+          curl -fsS 'http://127.0.0.1:3000/api/stats/edits-per-minute?minutes=10'
+          curl -fsS 'http://127.0.0.1:3000/api/stats/top-pages?window_minutes=5&limit=10'
+
+      - name: Verify live WebSocket stream
+        run: |
+          python -m pip install --quiet websockets==12.0
+          python - <<'PY'
+          import asyncio
+          import json
+
+          import websockets
+
+          async def main():
+              async with websockets.connect("ws://127.0.0.1:3000/ws") as socket:
+                  while True:
+                      message = json.loads(await asyncio.wait_for(socket.recv(), timeout=45))
+                      if message["type"] == "edit":
+                          print(f"Received live edit: {message['data']['title']}")
+                          return
+
+          asyncio.run(main())
+          PY
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
